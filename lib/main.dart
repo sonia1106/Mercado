@@ -1,122 +1,313 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:camera/camera.dart';
+import './providers/grocery_provider.dart';
+import './models/grocery_item.dart';
+import './screens/camera_screen.dart';
 
-void main() {
-  runApp(const MyApp());
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final cameras = await availableCameras();
+  runApp(MyApp(cameras: cameras));
 }
 
 class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+  final List<CameraDescription> cameras;
 
-  // This widget is the root of your application.
+  const MyApp({super.key, required this.cameras});
+
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Flutter Demo',
-      theme: ThemeData(
-        // This is the theme of your application.
-        //
-        // TRY THIS: Try running your application with "flutter run". You'll see
-        // the application has a purple toolbar. Then, without quitting the app,
-        // try changing the seedColor in the colorScheme below to Colors.green
-        // and then invoke "hot reload" (save your changes or press the "hot
-        // reload" button in a Flutter-supported IDE, or press "r" if you used
-        // the command line to start the app).
-        //
-        // Notice that the counter didn't reset back to zero; the application
-        // state is not lost during the reload. To reset the state, use hot
-        // restart instead.
-        //
-        // This works for code too, not just values: Most code changes can be
-        // tested with just a hot reload.
-        colorScheme: .fromSeed(seedColor: Colors.deepPurple),
+    return MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (_) => GroceryProvider()..loadItems()),
+      ],
+      child: MaterialApp(
+        title: 'Mercado App',
+        debugShowCheckedModeBanner: false,
+        theme: ThemeData(
+          colorScheme: ColorScheme.fromSeed(seedColor: Colors.teal),
+          useMaterial3: true,
+        ),
+        home: GroceryListScreen(cameras: cameras),
       ),
-      home: const MyHomePage(title: 'Flutter Demo Home Page'),
     );
   }
 }
 
-class MyHomePage extends StatefulWidget {
-  const MyHomePage({super.key, required this.title});
+class GroceryListScreen extends StatelessWidget {
+  final List<CameraDescription> cameras;
 
-  // This widget is the home page of your application. It is stateful, meaning
-  // that it has a State object (defined below) that contains fields that affect
-  // how it looks.
-
-  // This class is the configuration for the state. It holds the values (in this
-  // case the title) provided by the parent (in this case the App widget) and
-  // used by the build method of the State. Fields in a Widget subclass are
-  // always marked "final".
-
-  final String title;
-
-  @override
-  State<MyHomePage> createState() => _MyHomePageState();
-}
-
-class _MyHomePageState extends State<MyHomePage> {
-  int _counter = 0;
-
-  void _incrementCounter() {
-    setState(() {
-      // This call to setState tells the Flutter framework that something has
-      // changed in this State, which causes it to rerun the build method below
-      // so that the display can reflect the updated values. If we changed
-      // _counter without calling setState(), then the build method would not be
-      // called again, and so nothing would appear to happen.
-      _counter++;
-    });
-  }
+  const GroceryListScreen({super.key, required this.cameras});
 
   @override
   Widget build(BuildContext context) {
-    // This method is rerun every time setState is called, for instance as done
-    // by the _incrementCounter method above.
-    //
-    // The Flutter framework has been optimized to make rerunning build methods
-    // fast, so that you can just rebuild anything that needs updating rather
-    // than having to individually change instances of widgets.
+    final groceryProvider = Provider.of<GroceryProvider>(context);
+    final items = groceryProvider.items;
+
     return Scaffold(
       appBar: AppBar(
-        // TRY THIS: Try changing the color here to a specific color (to
-        // Colors.amber, perhaps?) and trigger a hot reload to see the AppBar
-        // change color while the other colors stay the same.
+        title: const Text('Lista de Mercado'),
+        centerTitle: true,
         backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        // Here we take the value from the MyHomePage object that was created by
-        // the App.build method, and use it to set our appbar title.
-        title: Text(widget.title),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16.0),
+            child: Center(
+              child: Text(
+                'Total: \$${groceryProvider.totalBudget.toStringAsFixed(2)}',
+                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+              ),
+            ),
+          ),
+        ],
       ),
-      body: Center(
-        // Center is a layout widget. It takes a single child and positions it
-        // in the middle of the parent.
-        child: Column(
-          // Column is also a layout widget. It takes a list of children and
-          // arranges them vertically. By default, it sizes itself to fit its
-          // children horizontally, and tries to be as tall as its parent.
-          //
-          // Column has various properties to control how it sizes itself and
-          // how it positions its children. Here we use mainAxisAlignment to
-          // center the children vertically; the main axis here is the vertical
-          // axis because Columns are vertical (the cross axis would be
-          // horizontal).
-          //
-          // TRY THIS: Invoke "debug painting" (choose the "Toggle Debug Paint"
-          // action in the IDE, or press "p" in the console), to see the
-          // wireframe for each widget.
-          mainAxisAlignment: .center,
+      body: items.isEmpty
+          ? const Center(
+              child: Text('La lista está vacía. ¡Agrega algunos productos!'),
+            )
+          : Column(
+              children: [
+                Expanded(
+                  child: ListView(
+                    children: [
+                      if (items.any((item) => !item.isBought))
+                        const ListTile(
+                          title: Text('PENDIENTES',
+                              style: TextStyle(fontWeight: FontWeight.bold, color: Colors.grey)),
+                        ),
+                      ...items.where((item) => !item.isBought).map((item) => _buildListItem(context, item, groceryProvider)),
+                      if (items.any((item) => item.isBought))
+                        const ListTile(
+                          title: Text('COMPRADOS',
+                              style: TextStyle(fontWeight: FontWeight.bold, color: Colors.green)),
+                        ),
+                      ...items.where((item) => item.isBought).map((item) => _buildListItem(context, item, groceryProvider)),
+                      const SizedBox(height: 80), // Space for FABs
+                    ],
+                  ),
+                ),
+              ],
+            ),
+      floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
+      floatingActionButton: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+        children: [
+          FloatingActionButton.extended(
+            heroTag: 'add_manual',
+            onPressed: () => _showAddItemDialog(context),
+            label: const Text('Agregar'),
+            icon: const Icon(Icons.add),
+          ),
+          FloatingActionButton.extended(
+            heroTag: 'camera',
+            onPressed: () {
+               if (cameras.isEmpty) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('No hay cámaras disponibles')),
+                );
+                return;
+              }
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (ctx) => CameraScreen(cameras: cameras),
+                ),
+              );
+            },
+            label: const Text('Escanear'),
+            icon: const Icon(Icons.camera_alt),
+            backgroundColor: Colors.teal.shade700,
+            foregroundColor: Colors.white,
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showAddItemDialog(BuildContext context) {
+    final nameController = TextEditingController();
+
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Nuevo Producto'),
+        content: TextField(
+          controller: nameController,
+          autofocus: true,
+          decoration: const InputDecoration(labelText: '¿Qué falta comprar?'),
+          onSubmitted: (_) {
+            final name = nameController.text;
+            if (name.isNotEmpty) {
+              Provider.of<GroceryProvider>(context, listen: false).addItem(name);
+              Navigator.of(ctx).pop();
+            }
+          },
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cancelar'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              final name = nameController.text;
+              if (name.isNotEmpty) {
+                Provider.of<GroceryProvider>(context, listen: false).addItem(name);
+                Navigator.of(ctx).pop();
+              }
+            },
+            child: const Text('Agregar a la lista'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildListItem(BuildContext context, GroceryItem item, GroceryProvider provider) {
+    return Dismissible(
+      key: ValueKey(item.id),
+      background: Container(
+        color: Theme.of(context).colorScheme.error,
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.only(right: 20),
+        margin: const EdgeInsets.symmetric(horizontal: 15, vertical: 4),
+        child: const Icon(Icons.delete, color: Colors.white, size: 40),
+      ),
+      direction: DismissDirection.endToStart,
+      onDismissed: (direction) {
+        provider.removeItem(item.id);
+      },
+      child: Card(
+        margin: const EdgeInsets.symmetric(horizontal: 15, vertical: 4),
+        elevation: item.isBought ? 0 : 2,
+        color: item.isBought ? Colors.green.shade50 : null,
+        child: ListTile(
+          leading: item.isBought
+              ? const Icon(Icons.check_circle, color: Colors.green)
+              : const Icon(Icons.radio_button_unchecked),
+          title: Text(
+            item.name,
+            style: TextStyle(
+              decoration: item.isBought ? TextDecoration.lineThrough : null,
+              fontWeight: item.isBought ? FontWeight.normal : FontWeight.bold,
+            ),
+          ),
+          subtitle: item.isBought
+              ? Text('Cantidad: ${item.quantity} | Unitario: \$${item.cost.toStringAsFixed(2)}')
+              : null,
+          trailing: item.isBought
+              ? Text(
+                  '\$${item.totalCost.toStringAsFixed(2)}',
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                )
+              : null,
+          onTap: () {
+            if (!item.isBought) {
+              _showMarkAsBoughtDialog(context, item);
+            } else {
+              // Option to unmark if needed, or just do nothing
+              provider.toggleBought(item.id);
+            }
+          },
+          onLongPress: () => _showEditItemDialog(context, item),
+        ),
+      ),
+    );
+  }
+
+  void _showMarkAsBoughtDialog(BuildContext context, GroceryItem item) {
+    final quantityController = TextEditingController(text: "1");
+    final costController = TextEditingController();
+
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Comprando: ${item.name}'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            const Text('You have pushed the button this many times:'),
-            Text(
-              '$_counter',
-              style: Theme.of(context).textTheme.headlineMedium,
+            TextField(
+              controller: quantityController,
+              decoration: const InputDecoration(labelText: 'Cantidad'),
+              keyboardType: TextInputType.number,
+              autofocus: true,
+            ),
+            TextField(
+              controller: costController,
+              decoration: const InputDecoration(labelText: 'Costo Unitario'),
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
             ),
           ],
         ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Aún no'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              final quantity = int.tryParse(quantityController.text) ?? 1;
+              final cost = double.tryParse(costController.text) ?? 0.0;
+              Provider.of<GroceryProvider>(context, listen: false)
+                  .toggleBought(item.id, quantity: quantity, cost: cost);
+              Navigator.of(ctx).pop();
+            },
+            child: const Text('Comprado'),
+          ),
+        ],
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _incrementCounter,
-        tooltip: 'Increment',
-        child: const Icon(Icons.add),
+    );
+  }
+
+  void _showEditItemDialog(BuildContext context, GroceryItem item) {
+    final nameController = TextEditingController(text: item.name);
+    final quantityController = TextEditingController(text: item.quantity.toString());
+    final costController = TextEditingController(text: item.cost.toString());
+
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Editar Producto'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: nameController,
+              decoration: const InputDecoration(labelText: 'Nombre'),
+            ),
+            TextField(
+              controller: quantityController,
+              decoration: const InputDecoration(labelText: 'Cantidad'),
+              keyboardType: TextInputType.number,
+            ),
+            TextField(
+              controller: costController,
+              decoration: const InputDecoration(labelText: 'Costo Unitario'),
+              keyboardType: TextInputType.number,
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cancelar'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              final name = nameController.text;
+              final quantity = int.tryParse(quantityController.text) ?? 1;
+              final cost = double.tryParse(costController.text) ?? 0.0;
+              if (name.isNotEmpty) {
+                Provider.of<GroceryProvider>(context, listen: false)
+                    .updateItem(item.id, name, quantity, cost);
+                Navigator.of(ctx).pop();
+              }
+            },
+            child: const Text('Actualizar'),
+          ),
+        ],
       ),
     );
   }
 }
+
