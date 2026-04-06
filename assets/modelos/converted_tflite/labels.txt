@@ -1,0 +1,12 @@
+0 Papa
+1 Tomate
+2 Cebolla cabeza
+3 Pepino
+4 Perejil
+5 Cilantro
+6 Zanahoria
+7 Pimenton Morron
+8 Vaina
+9 Berengena
+10 Ajo
+11 Rabano

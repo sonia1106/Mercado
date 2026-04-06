@@ -6,6 +6,7 @@ class GroceryItem {
   final double cost;
   final String? imageUrl;
   final bool isBought;
+  final String unit;
 
   GroceryItem({
     required this.id,
@@ -14,6 +15,7 @@ class GroceryItem {
     this.cost = 0.0,
     this.imageUrl,
     this.isBought = false,
+    this.unit = 'Unidad',
   });
 
   double get totalCost => quantity * cost;
@@ -26,6 +28,7 @@ class GroceryItem {
       'cost': cost,
       'imageUrl': imageUrl,
       'isBought': isBought,
+      'unit': unit,
     };
   }
 
@@ -37,6 +40,7 @@ class GroceryItem {
       cost: (map['cost'] ?? 0.0).toDouble(),
       imageUrl: map['imageUrl'],
       isBought: map['isBought'] ?? false,
+      unit: map['unit'] ?? 'Unidad',
     );
   }
 
@@ -46,14 +50,16 @@ class GroceryItem {
     double? cost,
     String? imageUrl,
     bool? isBought,
+    String? unit,
   }) {
     return GroceryItem(
-      id: this.id,
+      id: id,
       name: name ?? this.name,
       quantity: quantity ?? this.quantity,
       cost: cost ?? this.cost,
       imageUrl: imageUrl ?? this.imageUrl,
       isBought: isBought ?? this.isBought,
+      unit: unit ?? this.unit,
     );
   }
 }

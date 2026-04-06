@@ -5,6 +5,17 @@ import '../models/grocery_item.dart';
 
 class GroceryProvider with ChangeNotifier {
   List<GroceryItem> _items = [];
+  List<String> _customUnits = [];
+
+  List<String> get availableUnits => [
+        'Unidad',
+        'Kilo',
+        'Cuartilla',
+        'Montón de (bs)',
+        ..._customUnits,
+        '➕ Nueva medida...',
+        '⚙️ Administrar medidas...'
+      ];
 
   List<GroceryItem> get items => [..._items];
 
@@ -18,8 +29,12 @@ class GroceryProvider with ChangeNotifier {
     if (itemsData != null) {
       final List<dynamic> decodedData = json.decode(itemsData);
       _items = decodedData.map((item) => GroceryItem.fromMap(item)).toList();
-      notifyListeners();
     }
+    final List<String>? customUnitsData = prefs.getStringList('custom_units');
+    if (customUnitsData != null) {
+      _customUnits = customUnitsData;
+    }
+    notifyListeners();
   }
 
   Future<void> saveItems() async {
@@ -28,7 +43,41 @@ class GroceryProvider with ChangeNotifier {
     await prefs.setString('grocery_items', encodedData);
   }
 
-  void addItem(String name, {int quantity = 1, double cost = 0.0, String? imageUrl, bool isBought = false}) {
+  Future<void> addCustomUnit(String unit) async {
+    if (unit.isNotEmpty && !availableUnits.contains(unit)) {
+      _customUnits.add(unit);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList('custom_units', _customUnits);
+      notifyListeners();
+    }
+  }
+
+  Future<void> removeCustomUnit(String unit) async {
+    if (_customUnits.contains(unit)) {
+      _customUnits.remove(unit);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList('custom_units', _customUnits);
+      notifyListeners();
+    }
+  }
+
+  Future<void> editCustomUnit(String oldUnit, String newUnit) async {
+    final index = _customUnits.indexOf(oldUnit);
+    if (index >= 0 && newUnit.isNotEmpty && !availableUnits.contains(newUnit)) {
+      _customUnits[index] = newUnit;
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList('custom_units', _customUnits);
+      for (int i = 0; i < _items.length; i++) {
+        if (_items[i].unit == oldUnit) {
+          _items[i] = _items[i].copyWith(unit: newUnit);
+        }
+      }
+      saveItems();
+      notifyListeners();
+    }
+  }
+
+  void addItem(String name, {int quantity = 1, double cost = 0.0, String? imageUrl, bool isBought = false, String unit = 'Unidad'}) {
     final newItem = GroceryItem(
       id: DateTime.now().toString(),
       name: name,
@@ -36,6 +85,7 @@ class GroceryProvider with ChangeNotifier {
       cost: cost,
       imageUrl: imageUrl,
       isBought: isBought,
+      unit: unit,
     );
     _items.add(newItem);
     saveItems();
@@ -48,7 +98,7 @@ class GroceryProvider with ChangeNotifier {
     notifyListeners();
   }
 
-  void toggleBought(String id, {int? quantity, double? cost}) {
+  void toggleBought(String id, {int? quantity, double? cost, String? unit}) {
     final index = _items.indexWhere((item) => item.id == id);
     if (index >= 0) {
       final item = _items[index];
@@ -56,13 +106,14 @@ class GroceryProvider with ChangeNotifier {
         isBought: !item.isBought,
         quantity: quantity ?? item.quantity,
         cost: cost ?? item.cost,
+        unit: unit ?? item.unit,
       );
       saveItems();
       notifyListeners();
     }
   }
 
-  void updateItem(String id, String name, int quantity, double cost, {bool? isBought}) {
+  void updateItem(String id, String name, int quantity, double cost, {bool? isBought, String? unit}) {
     final index = _items.indexWhere((item) => item.id == id);
     if (index >= 0) {
       _items[index] = GroceryItem(
@@ -72,9 +123,16 @@ class GroceryProvider with ChangeNotifier {
         cost: cost,
         imageUrl: _items[index].imageUrl,
         isBought: isBought ?? _items[index].isBought,
+        unit: unit ?? _items[index].unit,
       );
       saveItems();
       notifyListeners();
     }
+  }
+
+  void clearItems() {
+    _items.clear();
+    saveItems();
+    notifyListeners();
   }
 }
